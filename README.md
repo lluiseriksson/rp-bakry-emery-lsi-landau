@@ -1,4 +1,4 @@
-# Sharp Bakry–Émery $\Gamma_2$ and Log-Sobolev Constants on $\mathbb{RP}^{d-1}$, Universal Strict Separation $\Lambda_M < \alpha_M$, and Expanded Fisher-Information Monotonicity for the 3D Landau Equation
+# Improved Bakry–Émery $\Gamma_2$ and Log-Sobolev Bounds on $\mathbb{RP}^{d-1}$, Universal Strict Separation $\Lambda_M < \alpha_M$, and Expanded Fisher-Information Monotonicity for the 3D Landau Equation
 
 **Author:** Lluis Eriksson (Independent Researcher, Östersund, Sweden)  
 **License:** MIT (code, certificates, and Lean 4 formalization)  

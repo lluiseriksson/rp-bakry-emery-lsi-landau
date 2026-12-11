@@ -880,7 +880,7 @@ theorem atan_10_17_lower_bound :
 
 theorem log_alpha3_arg_lower_bound :
     -- R = 92859702815943 / 31996944741943 = (7/5)^3 * R0, with R0 = (125*p)/(343*q),
-    -- u1 = (7/5 - 1)/(7/5 + 1) = 1/6, u2 = (R0 - 1)/(R0 + 1) > u2_lo = 28008997 / 10^9!
+    -- u1 = (7/5 - 1)/(7/5 + 1) = 1/6, u2 = (R0 - 1)/(R0 + 1) > u2_lo = 280089976 / 10^10!
     -- Since log((1+u)/(1-u)) = 2 * sum_{k>=0} u^{2k+1}/(2k+1) has strictly positive terms,
     -- any finite partial sum with u_lo < u is an exact constructive lower bound!
     let p : Int := 92859702815943

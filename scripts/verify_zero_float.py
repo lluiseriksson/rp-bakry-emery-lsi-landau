@@ -482,6 +482,7 @@ def verify_c02_lambda3_lower_bound():
 
     T_LO_FRAC = frac_from_pair(B["t_lo"])
     T_SPAN_FRAC = frac_from_pair(B["t_span"])
+    assert T_LO_FRAC < Fraction(0) and T_SPAN_FRAC > Fraction(0)
     assert Fraction(20) * (T_LO_FRAC ** 2) > eps_cut
     g0_hi_edge = sq5_24 + iv_frac(T_LO_FRAC + T_SPAN_FRAC)
     assert to_mpf(g0_hi_edge.a) > mp.mpf(4)
