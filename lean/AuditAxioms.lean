@@ -1,4 +1,8 @@
 import RPBakryEmery
+
+#print axioms RPBakryEmery.poly_eq_of_canon
+#print axioms RPBakryEmery.Q.eqQ_refl
+#print axioms RPBakryEmery.Q.eqQ_symm
 #print axioms RPBakryEmery.Q.eqQ_trans
 #print axioms RPBakryEmery.Q.add_congr_left
 #print axioms RPBakryEmery.Q.ltQ_of_eqQ_left
@@ -32,5 +36,11 @@ import RPBakryEmery
 #print axioms RPBakryEmery.atan_quarter_lower_bound
 #print axioms RPBakryEmery.atan_20_17_machin_reduction
 #print axioms RPBakryEmery.atan_20_17_lower_bound
+#print axioms RPBakryEmery.atan_40_39_machin_reduction
+#print axioms RPBakryEmery.atan_40_39_lower_bound
+#print axioms RPBakryEmery.atan_10_17_machin_reduction
+#print axioms RPBakryEmery.atan_10_17_lower_bound
+#print axioms RPBakryEmery.log_alpha3_arg_lower_bound
 #print axioms RPBakryEmery.quartic_alpha3_upper_bound_cert
-#print axioms RPBakryEmery.ji_high_d_suboptimality_gap
+#print axioms RPBakryEmery.ji_stieltjes_partial_fraction
+#print axioms RPBakryEmery.ji_tail_lower_bound

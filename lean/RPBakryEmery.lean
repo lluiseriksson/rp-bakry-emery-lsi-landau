@@ -844,6 +844,60 @@ theorem atan_20_17_lower_bound :
     Q.mkQ 8663022625 10000000000 <q (Q.ofInt 4 * a5_lo - a239_hi + a3_37_lo) := by
   decide
 
+theorem atan_40_39_machin_reduction :
+    (40 - 39 : Int) * 79 = 1 * (39 + 40) := by
+  decide
+
+theorem atan_40_39_lower_bound :
+    let a5_lo : Q :=
+      Q.mkQ 1 5 - Q.mkQ 1 (3 * 125) + Q.mkQ 1 (5 * 3125) - Q.mkQ 1 (7 * 78125) +
+      Q.mkQ 1 (9 * 1953125) - Q.mkQ 1 (11 * 48828125) +
+      Q.mkQ 1 (13 * 1220703125) - Q.mkQ 1 (15 * 30517578125)
+    let a239_hi : Q :=
+      Q.mkQ 1 239 - Q.mkQ 1 (3 * 239 * 239 * 239) + Q.mkQ 1 (5 * 239 * 239 * 239 * 239 * 239)
+    let a79_lo : Q :=
+      Q.mkQ 1 79 - Q.mkQ 1 (3 * 79 * 79 * 79)
+    Q.mkQ 798055715 1000000000 <q (Q.ofInt 4 * a5_lo - a239_hi + a79_lo) := by
+  decide
+
+theorem atan_10_17_machin_reduction :
+    (1 * 7 + 1 * 3 : Int) * 2 = 1 * (3 * 7 - 1) ∧
+    (10 * 2 - 17 : Int) * 44 = 3 * (17 * 2 + 10) := by
+  decide
+
+theorem atan_10_17_lower_bound :
+    let a3_lo : Q :=
+      Q.mkQ 1 3 - Q.mkQ 1 (3 * 27) + Q.mkQ 1 (5 * 243) - Q.mkQ 1 (7 * 2187) +
+      Q.mkQ 1 (9 * 19683) - Q.mkQ 1 (11 * 177147) + Q.mkQ 1 (13 * 1594323) -
+      Q.mkQ 1 (15 * 14348907) + Q.mkQ 1 (17 * 129140163) - Q.mkQ 1 (19 * 1162261467)
+    let a7_lo : Q :=
+      Q.mkQ 1 7 - Q.mkQ 1 (3 * 343) + Q.mkQ 1 (5 * 16807) - Q.mkQ 1 (7 * 823543) +
+      Q.mkQ 1 (9 * 40353607) - Q.mkQ 1 (11 * 1977326743)
+    let a3_44_lo : Q :=
+      Q.mkQ 3 44 - Q.mkQ 27 (3 * 85184) + Q.mkQ 243 (5 * 164916224) - Q.mkQ 2187 (7 * 319277809664)
+    Q.mkQ 531724067 1000000000 <q (a3_lo + a7_lo + a3_44_lo) := by
+  decide
+
+theorem log_alpha3_arg_lower_bound :
+    -- R = 92859702815943 / 31996944741943 = (7/5)^3 * R0, with R0 = (125*p)/(343*q),
+    -- u1 = (7/5 - 1)/(7/5 + 1) = 1/6, u2 = (R0 - 1)/(R0 + 1) > u2_lo = 28008997 / 10^9!
+    -- Since log((1+u)/(1-u)) = 2 * sum_{k>=0} u^{2k+1}/(2k+1) has strictly positive terms,
+    -- any finite partial sum with u_lo < u is an exact constructive lower bound!
+    let p : Int := 92859702815943
+    let q : Int := 31996944741943
+    let r0_num : Int := 125 * p
+    let r0_den : Int := 343 * q
+    let u2_lo : Q := Q.mkQ 280089976 10000000000
+    let log75_lo : Q :=
+      Q.ofInt 2 * (Q.mkQ 1 6 + Q.mkQ 1 (3 * 216) + Q.mkQ 1 (5 * 7776) +
+                   Q.mkQ 1 (7 * 279936) + Q.mkQ 1 (9 * 10077696) + Q.mkQ 1 (11 * 362797056))
+    let logR0_lo : Q :=
+      Q.ofInt 2 * (u2_lo + (u2_lo * u2_lo * u2_lo) * Q.mkQ 1 3 +
+                   (u2_lo * u2_lo * u2_lo * u2_lo * u2_lo) * Q.mkQ 1 5)
+    280089976 * (r0_num + r0_den) < 10000000000 * (r0_num - r0_den) ∧
+    Q.mkQ 1065449360 1000000000 <q (Q.ofInt 3 * log75_lo + logR0_lo) := by
+  decide
+
 theorem quartic_alpha3_upper_bound_cert :
     let I_q : Q := Q.mkQ 47925341 1008000
     let Z_q : Q := Q.mkQ 31996944741943 1612800000000
@@ -857,7 +911,23 @@ theorem quartic_alpha3_upper_bound_cert :
     Q.ofNat 0 <q ent_lo ∧ I_q <q (Q.mkQ (2 * 580238) 100000 * ent_lo) := by
   decide
 
-theorem ji_high_d_suboptimality_gap :
-    (136 : Int) > 100 ∧ (136 - 100 : Int) = 36 := by decide
+theorem ji_stieltjes_partial_fraction (y τ : Int) :
+    y * y * (1 - y * y) = (-(y * y) + (1 + τ)) * (y * y + τ) - τ * (1 + τ) := by
+  let env : Nat → Int | 0 => y * y | _ => τ
+  exact poly_eq_of_canon env
+    (P0 * (pc 1 - P0))
+    ((-P0 + (pc 1 + P1)) * (P0 + P1) - P1 * (pc 1 + P1)) rfl
+
+theorem ji_tail_lower_bound (p q : Int) (hq : 0 < q) (hp : 10 * q ≤ p) :
+    154 * (p * p) ≤ 200 * (p * p - 2 * p * q - 3 * q * q) := by
+  have h1 : 0 ≤ (p - 10 * q) * (23 * p + 30 * q) :=
+    Int.mul_nonneg (by omega) (by omega)
+  let env : Nat → Int | 0 => p | _ => q
+  have hid : 200 * (p * p - 2 * p * q - 3 * q * q) - 154 * (p * p) =
+             2 * ((p - 10 * q) * (23 * p + 30 * q)) :=
+    poly_eq_of_canon env
+      (pc 200 * (P0 * P0 - pc 2 * P0 * P1 - pc 3 * P1 * P1) - pc 154 * (P0 * P0))
+      (pc 2 * ((P0 - pc 10 * P1) * (pc 23 * P0 + pc 30 * P1))) rfl
+  omega
 
 end RPBakryEmery

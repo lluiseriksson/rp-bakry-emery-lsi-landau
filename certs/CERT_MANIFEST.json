@@ -5,8 +5,9 @@
     "C01_exact_polynomials": {
       "status": "PASS",
       "exact_d3_polynomials_sha256": "3e984be133ca8bb4e35dbf2a065dee52835a2dc40542d91a21763df482bdd4c9",
-      "symmetric_matrices_checked": 6,
-      "independent_S2_moment_checks_passed": 6,
+      "first_principles_entries_verified": 104,
+      "overdetermined_integer_triples": 4,
+      "max_s_degree_checked": 2,
       "ML_HH_exact": "648/1715"
     },
     "C02_lambda3_lower_bound": {
@@ -37,8 +38,11 @@
     },
     "C04_high_dim_bounds": {
       "status": "PASS",
-      "c_Ji_verified_lb": "1.3608000062",
-      "c_Ji_point_ub": "1.36083062008",
+      "c_Ji_verified_lb_iv": "1.3608000062",
+      "c_Ji_point_interval_iv": [
+        "1.36083062008",
+        "1.36083062008"
+      ],
       "high_d_nonasymptotic_bounds": [
         {
           "d": 20,
@@ -79,7 +83,7 @@
         0,
         0
       ],
-      "self_sha256": "cb48819017034779a6459bc69bf236ca8fd3e9bf2267a53ba5058a3a1e7e3f3d"
+      "self_sha256": "32ed376dad9b978dbf0733c8d14a0def752c7d48fa9322579a6b5381ae493984"
     }
   }
 }

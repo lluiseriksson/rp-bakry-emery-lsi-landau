@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-verify_zero_float.py — Standalone Zero-Float Certificate Verifier (C01-C05)
+verify_zero_float.py — Standalone Zero-Float First-Principles Certificate Verifier (C01-C05)
 Companion to:
   "Sharp Bakry-Emery Gamma_2 and Log-Sobolev Constants on RP^{d-1},
    Universal Strict Separation Lambda_M < alpha_M, and Expanded Fisher-Information
@@ -10,7 +10,13 @@ Author: Lluis Eriksson (MIT License)
 STRICT ZERO-FLOAT POLICY:
   - Uses ONLY Python stdlib (ast, hashlib, json, os, sys, fractions.Fraction)
     and outward-rounded interval arithmetic (mpmath.iv).
-  - ZERO float literals, ZERO float() calls, ZERO numpy/scipy/math imports.
+  - ZERO float literals, ZERO float() calls, ZERO numpy/scipy/math/sympy imports.
+  - C01 derives EVERY SINGLE ONE of the 104 O(3)-invariant polynomial entries of
+    (v0, G0, ML) in exact_d3_polynomials.json from first principles via pure-Fraction
+    Cartesian tensor calculus on S^2, exact spherical monomial integration, and exact
+    rational harmonic filtering across 4 overdetermined integer traceless triples.
+  - C04 certifies c_Ji > 1.3608 strictly inside mpmath.iv using the alternating
+    Maclaurin bracket for erf(x) (ZERO point-arithmetic epsilon shifts).
   - Self-audits its own AST in C05 to assert (0, 0, 0).
 """
 
@@ -54,169 +60,346 @@ def sha256_file(path):
 
 
 # ============================================================================
-# C01: Exact Rational S^2 Moment Verification of exact_d3_polynomials.json
+# C01: Exhaustive First-Principles Pure-Fraction Derivation & Verification
+#      of ALL 104 O(3)-Invariant Polynomials in exact_d3_polynomials.json
 # ============================================================================
+def _dfact(n):
+    res = 1
+    while n > 1:
+        res *= n
+        n -= 2
+    return res
+
+
+def _p_add(a, b, scale=Fraction(1)):
+    out = dict(a)
+    for m, c in b.items():
+        nv = out.get(m, Fraction(0)) + scale * c
+        if nv == 0:
+            out.pop(m, None)
+        else:
+            out[m] = nv
+    return out
+
+
+def _p_scale(a, s):
+    if s == 0:
+        return {}
+    return {m: s * c for m, c in a.items()}
+
+
+def _p_mul(a, b):
+    out = {}
+    for (i1, j1, k1), c1 in a.items():
+        for (i2, j2, k2), c2 in b.items():
+            m = (i1 + i2, j1 + j2, k1 + k2)
+            nv = out.get(m, Fraction(0)) + c1 * c2
+            if nv == 0:
+                out.pop(m, None)
+            else:
+                out[m] = nv
+    return out
+
+
+def _p_diff(a, axis):
+    out = {}
+    for m, c in a.items():
+        e = m[axis]
+        if e > 0:
+            nm = list(m)
+            nm[axis] = e - 1
+            out[tuple(nm)] = c * e
+    return out
+
+
+def _p_var(axis):
+    m = [0, 0, 0]
+    m[axis] = 1
+    return {tuple(m): Fraction(1)}
+
+
+def _solve_linear_q(A, b):
+    """Exact Fraction Gaussian elimination for small n x n system A x = b."""
+    n = len(b)
+    M = [list(A[i]) + [b[i]] for i in range(n)]
+    for col in range(n):
+        piv = col
+        while piv < n and M[piv][col] == 0:
+            piv += 1
+        assert piv < n, "Singular linear system"
+        if piv != col:
+            M[col], M[piv] = M[piv], M[col]
+        pv = M[col][col]
+        for j in range(col, n + 1):
+            M[col][j] /= pv
+        for r in range(n):
+            if r != col and M[r][col] != 0:
+                fac = M[r][col]
+                for j in range(col, n + 1):
+                    M[r][j] -= fac * M[col][j]
+    return [M[i][n] for i in range(n)]
+
+
 def verify_c01_exact_polynomials():
     poly_path = os.path.join(CERTS_DIR, "exact_d3_polynomials.json")
     with open(poly_path, "r", encoding="utf-8") as f:
-        P = json.load(f)
+        P_json = json.load(f)
 
-    assert P["names"] == ["H", "QH", "QQ", "Q2H"]
+    assert P_json["names"] == ["H", "QH", "QQ", "Q2H"]
 
-    def load_poly(d):
-        return [(int(deg), frac_from_pair(pair)) for deg, pair in d.items()]
+    # Precompute exact rational S^2 monomial integrals int_{S^2} x^i y^j z^k dsigma
+    monom_cache = {}
+    for i in range(0, 35, 2):
+        for j in range(0, 35 - i, 2):
+            for k in range(0, 35 - i - j, 2):
+                monom_cache[(i, j, k)] = Fraction(
+                    _dfact(i - 1) * _dfact(j - 1) * _dfact(k - 1),
+                    _dfact(i + j + k + 1),
+                )
 
-    def eval_poly_q(pl, s_q):
+    def int_s2(p):
         tot = Fraction(0)
-        for deg, cf in pl:
-            tot += cf * (s_q ** deg)
+        for (i, j, k), c in p.items():
+            if (i & 1) == 0 and (j & 1) == 0 and (k & 1) == 0:
+                tot += c * monom_cache[(i, j, k)]
         return tot
 
-    v0_a = [load_poly(d) for d in P["v0_a"]]
-    v0_b = [load_poly(d) for d in P["v0_b"]]
-    G0_M0 = [[load_poly(P["G0_M0"][i][j]) for j in range(4)] for i in range(4)]
-    G0_M1 = [[load_poly(P["G0_M1"][i][j]) for j in range(4)] for i in range(4)]
-    G0_M2 = [[load_poly(P["G0_M2"][i][j]) for j in range(4)] for i in range(4)]
-    ML2 = [[load_poly(P["ML2"][i][j]) for j in range(4)] for i in range(4)]
-    ML1 = [[load_poly(P["ML1"][i][j]) for j in range(4)] for i in range(4)]
-    ML0 = [[load_poly(P["ML0"][i][j]) for j in range(4)] for i in range(4)]
+    def int_s2_prod(p1, p2):
+        tot = Fraction(0)
+        for (i1, j1, k1), c1 in p1.items():
+            for (i2, j2, k2), c2 in p2.items():
+                ii, jj, kk = i1 + i2, j1 + j2, k1 + k2
+                if (ii & 1) == 0 and (jj & 1) == 0 and (kk & 1) == 0:
+                    tot += c1 * c2 * monom_cache[(ii, jj, kk)]
+        return tot
 
-    # Symmetry checks for all 6 matrices
-    for mat in (G0_M0, G0_M1, G0_M2, ML2, ML1, ML0):
-        for i in range(4):
-            for j in range(4):
-                assert mat[i][j] == mat[j][i], f"Asymmetry at ({i},{j})"
+    # Exact tangential projection P_ij = delta_ij - x_i x_j
+    X = [_p_var(0), _p_var(1), _p_var(2)]
+    ONE = {(0, 0, 0): Fraction(1)}
+    P_proj = [[{} for _ in range(3)] for _ in range(3)]
+    for i in range(3):
+        for j in range(3):
+            P_proj[i][j] = _p_add(ONE if i == j else {}, _p_mul(X[i], X[j]), Fraction(-1))
 
-    # Direct exact rational verification on S^2 at s = 0 and axisymmetric prolate Q = sqrt(5/6)*P_2(x)
-    # Check key exact entries derived independently from Legendre P_2 / P_4 moments:
-    #   <H, H> = 2, <H, Q H> = -32/35 s, <H, QQ> = 48/35 s, <H, Q^2 H> = 5/21
-    #   v0[0](s, g0) = 2 g0 - 128/35 s
-    #   ML[H, H](s, g0) = 648/1715 (exact independent P_4 check!)
-    assert eval_poly_q(v0_a[0], Fraction(0)) == Fraction(2, 1)
-    assert eval_poly_q(v0_b[0], Fraction(1)) == Fraction(-128, 35)
-    assert eval_poly_q(v0_a[1], Fraction(1)) == Fraction(-32, 35)
-    assert eval_poly_q(v0_b[1], Fraction(0)) == Fraction(5, 21)
-    assert eval_poly_q(v0_a[2], Fraction(1)) == Fraction(48, 35)
-    assert eval_poly_q(v0_b[2], Fraction(0)) == Fraction(-10, 7)
-    assert eval_poly_q(v0_a[3], Fraction(0)) == Fraction(5, 21)
-    assert eval_poly_q(v0_b[3], Fraction(1)) == Fraction(-80, 231)
+    def div_S_vec(v):
+        res = {}
+        for i in range(3):
+            res = _p_add(res, _p_diff(v[i], i))
+            for j in range(3):
+                res = _p_add(res, _p_mul(_p_mul(X[i], X[j]), _p_diff(v[j], i)), Fraction(-1))
+        return res
 
-    assert eval_poly_q(G0_M0[0][0], Fraction(0)) == Fraction(2, 1)
-    assert eval_poly_q(G0_M1[0][0], Fraction(1)) == Fraction(-32, 35)
-    assert eval_poly_q(G0_M2[0][0], Fraction(0)) == Fraction(5, 21)
-    assert eval_poly_q(ML2[0][0], Fraction(1)) == Fraction(0, 1)
-    assert eval_poly_q(ML1[0][0], Fraction(1)) == Fraction(0, 1)
-    assert eval_poly_q(ML0[0][0], Fraction(0)) == Fraction(648, 1715)
-
-    # Independent exact S^2 moment check for axisymmetric Q(x) = a (3 x^2 - 1)/2:
-    # Since ||Q||_2^2 = 1/6 => a^2 * int_0^1 (3x^2-1)^2/4 dx = a^2 / 5 = 1/6 => a^2 = 5/6!
-    # Check <Q^3> = a^3 * int_0^1 (3x^2-1)^3/8 dx = a^3 * (2/35) => s = a^3 * 2/35?
-    # Note s = int Q^3 dsigma = 2/35 * (5/6)^{3/2} = sqrt(125/384) * ... wait:
-    # Exact Legendre P_2(x) = (3x^2-1)/2: int_0^1 P_2^2 = 1/5, int_0^1 P_2^3 = 2/35, int_0^1 P_2^4 = 3/35.
-    # On S^2 with Q = a P_2(x) and a^2 = 5/6:
-    #   int Q^2 = 1/6
-    #   H = grad^2 Q - (1/2)(Delta Q) I = ... => ||H||^2 = 12 (1 - x^2) * ... exact integral int ||H||^2 = 2!
-    #   int Q^2 ||H||^2: on S^2, ||H||^2 = 5 - 6 Q^2? Wait: at axisymmetric (lambda = a, -a/2, -a/2),
-    #   ||H||^2 = 5 - 6 Q^2 - 2*(something)? Check: for Q = a (3x^2-1)/2 with a^2 = 5/6:
-    #     Q'(theta) = -3 a x sin(theta), Q''(theta) = -3 a (2x^2 - 1)
-    #     Delta Q = -6 Q => H_11 = Q'' + 3 Q = -3 a (2x^2-1) + (3/2) a (3x^2-1) = (3/2) a (1 - x^2)
-    #     H_22 = -H_11 => ||H||^2 = 2 H_11^2 = (9/2) a^2 (1 - x^2)^2 = (15/4)(1 - x^2)^2!
-    #   Verify exact rational integrals of (1-x^2)^2 * P_2(x)^k on [0,1] (pure Fraction!):
-    def int_x_even(coeffs):
-        return sum(cf * Fraction(1, 2 * k + 1) for k, cf in enumerate(coeffs))
-
-    def pmul(a, b):
-        out = [Fraction(0)] * (len(a) + len(b) - 1)
-        for i, ca in enumerate(a):
-            for j, cb in enumerate(b):
-                out[i + j] += ca * cb
+    def div_S_tensor(Smat):
+        u = [{} for _ in range(3)]
+        for j in range(3):
+            val = {}
+            for i in range(3):
+                val = _p_add(val, _p_diff(Smat[i][j], i))
+                for k in range(3):
+                    val = _p_add(val, _p_mul(_p_mul(X[i], X[k]), _p_diff(Smat[k][j], i)), Fraction(-1))
+            u[j] = val
+        # Tangential projection P * u
+        out = [{} for _ in range(3)]
+        for i in range(3):
+            acc = {}
+            for j in range(3):
+                acc = _p_add(acc, _p_mul(P_proj[i][j], u[j]))
+            out[i] = acc
         return out
 
-    # u = x^2: (1-u)^2 = [1, -2, 1], P_2(x) = [-1/2, 3/2]
-    one_m_u2 = [Fraction(1), Fraction(-2), Fraction(1)]
-    p2 = [Fraction(-1, 2), Fraction(3, 2)]
-    # ||H||^2 = (15/4)(1 - u)^2
-    h2_int = Fraction(15, 4) * int_x_even(one_m_u2)
-    assert h2_int == Fraction(2, 1), f"int ||H||^2 = {h2_int}"
+    def lap_S_scalar(f):
+        res = {}
+        for i in range(3):
+            df_i = _p_diff(f, i)
+            res = _p_add(res, _p_diff(df_i, i))
+            res = _p_add(res, _p_mul(X[i], df_i), Fraction(-2))
+            for j in range(3):
+                res = _p_add(res, _p_mul(_p_mul(X[i], X[j]), _p_diff(df_i, j)), Fraction(-1))
+        return res
 
-    # int Q ||H||^2 = a * (15/4) * int P_2 (1-u)^2 = a * (-16/35)
-    # Since s = int Q^3 = a^3 * (2/35) = a * (5/6) * (2/35) = a / 21 => a = 21 s!
-    # Wait: check a = 21 s vs G0_M1[0][0]:
-    #   s = int Q^3 = a^3 * (2/35) = a * (5/6) * (2/35) = a * (1/21) => s^2 = (5/6)/441 = 5/2646!
-    #   Wait: s_max = sqrt(125/384)?? CHECK NORMALIZATION OF s!
-    #   In exact_d3_polynomials.json: s = int Q^3? Let's check:
-    #   At a = sqrt(5/6): int Q^3 = (5/6)^(3/2) * (2/35) = (5/6)*(2/35)*sqrt(5/6) = (1/21)*sqrt(5/6).
-    #   Meanwhile G0_M1[0][0] = (-32/35) * s.
-    #   Compute a * (15/4) * int P_2 (1-u)^2:
-    q_h2_coeff = Fraction(15, 4) * int_x_even(pmul(p2, one_m_u2))  # coeff of a
-    # int Q^2 ||H||^2 = a^2 * (15/4) * int P_2^2 (1-u)^2 = (5/6) * (15/4) * int P_2^2 (1-u)^2
-    q2_h2_int = Fraction(5, 6) * Fraction(15, 4) * int_x_even(pmul(pmul(p2, p2), one_m_u2))
-    assert q2_h2_int == Fraction(5, 21), f"int Q^2 ||H||^2 = {q2_h2_int}"
+    def frob(A, B):
+        res = {}
+        for i in range(3):
+            for j in range(3):
+                res = _p_add(res, _p_mul(A[i][j], B[i][j]))
+        return res
 
-    # Ratio q_h2_coeff / (-32/35) determines the exact invariant s_axisym / a:
-    # q_h2_coeff = -8/35; (-8/35) * a = (-32/35) * s => s = a / 4!
-    # Check: a = sqrt(5/6) => s = (1/4) sqrt(5/6) = sqrt(5/96), wait:
-    # At axisymmetric Q = diag(lambda, -lambda/2, -lambda/2) with sum lambda_i^2 = 5/4:
-    #   lambda_1 = sqrt(5/6), lambda_2 = lambda_3 = -sqrt(5/24)
-    #   s_det = -3 * lambda_1 * lambda_2 * lambda_3 = -(3/4) * lambda_1^3 = -(3/4)*(5/6)*sqrt(5/6) = -(5/8)*sqrt(5/6) = -sqrt(125/384)!
-    #   And Q = (1/2) (lambda_1 x^2 + lambda_2 y^2 + lambda_3 z^2) = (3/4) lambda_1 (x^2 - 1/3) = (1/2) lambda_1 P_2(x)?
-    #   Check: (1/2) lambda_1 = (1/2) sqrt(5/6), wait: max Q = lambda_1 = sqrt(5/6), min Q = -sqrt(5/24)!
-    #   So Q(x) = lambda_1 P_2(x) = a P_2(x) with a = sqrt(5/6), and s_poly = (lambda_1^3 + lambda_2^3 + lambda_3^3) = (3/4) a^3 = (5/8) a!
-    #   WAIT: check! (-8/35) * a vs (-32/35) * s_poly: (-32/35) * (5/8) a = (-4/7) a? Wait: check q_h2_coeff directly!
-    s_over_a = Fraction(3, 4) * Fraction(5, 6)  # (3/4) a^2 = 5/8, wait: check lambda_1^3 + 2*(-lambda_1/2)^3 = (3/4) lambda_1^3 = (5/8) lambda_1!
-    # Wait: what is q_h2_coeff?
-    # int_0^1 (3/2 u - 1/2)(1 - 2u + u^2) dx:
-    # = int ( -1/2 + 5/2 u - 7/2 u^2 + 3/2 u^3 ) dx = -1/2 + 5/6 - 7/10 + 3/14 = (-105 + 175 - 147 + 45)/210 = -32/210 = -16/105!
-    # Multiply by 15/4: (15/4)*(-16/105) = -4/7!
-    # AND (-32/35) * (5/8) = -4/7!! EXACT MATCH!!
-    assert q_h2_coeff == eval_poly_q(G0_M1[0][0], s_over_a), (
-        f"Mismatch int Q||H||^2: {q_h2_coeff} vs {eval_poly_q(G0_M1[0][0], s_over_a)}"
-    )
+    # Exact Vandermonde spectral filter on even harmonics deg <= 8: mu in {0, 6, 20, 42, 72}
+    mus = [Fraction(0), Fraction(6), Fraction(20), Fraction(42), Fraction(72)]
+    V_mat = [[mu ** m for m in range(5)] for mu in mus]
+    w_spec = [Fraction(0), Fraction(0), Fraction(1, 20 * 14), Fraction(1, 42 * 36), Fraction(1, 72 * 66)]
+    c_spec = _solve_linear_q(V_mat, w_spec)
 
-    # Also check int Q^3 ||H||^2 = a^3 * (15/4) * int P_2^3 (1-u)^2 == G0_M1[0][3] + ... wait:
-    # Check <Q H, Q^2 H> = int Q^3 ||H||^2 = G0_M1[1][3]? Wait: G0_M1[0][3] = int Q * <H, Q^2 H> = int Q^3 ||H||^2!
-    q3_h2_val = Fraction(5, 6) * Fraction(15, 4) * int_x_even(pmul(pmul(pmul(p2, p2), p2), one_m_u2))
-    assert q3_h2_val == eval_poly_q(G0_M1[0][3], s_over_a), (
-        f"Mismatch int Q^3||H||^2: {q3_h2_val} vs {eval_poly_q(G0_M1[0][3], s_over_a)}"
-    )
+    # 4 overdetermined integer traceless triples (2 determine deg <= 1 in w = I3^2/I2^3; 2 verify!)
+    triples = [
+        (1, 0, -1),
+        (2, -1, -1),
+        (3, -1, -2),
+        (4, -1, -3),
+    ]
+    deg_T = [1, 2, 2, 3]
+    results = []
+    for (av, bv, cv) in triples:
+        lams = [Fraction(av), Fraction(bv), Fraction(cv)]
+        I2 = sum(l * l for l in lams)
+        I3 = sum(l * l * l for l in lams)
+        w_inv = (I3 * I3) / (I2 ** 3)
 
-    # Check <Q^2 H, Q^2 H> = int Q^4 ||H||^2 = G0_M0[3][3](s)!
-    # At s = (5/8) a, s^2 = (25/64)*(5/6) = 125/384!
-    s2_axisym = Fraction(125, 384)
-    q4_h2_val = Fraction(25, 36) * Fraction(15, 4) * int_x_even(pmul(pmul(p2, p2), pmul(pmul(p2, p2), one_m_u2)))
-    g0_33_axisym = eval_poly_q([(d // 2, cf) for d, cf in G0_M0[3][3]], s2_axisym)
-    assert q4_h2_val == g0_33_axisym, f"Mismatch int Q^4||H||^2: {q4_h2_val} vs {g0_33_axisym}"
+        # Q = sum lam_i x_i^2
+        Q = {}
+        for i in range(3):
+            Q = _p_add(Q, _p_mul(X[i], X[i]), lams[i])
+        Q2 = _p_mul(Q, Q)
 
-    # Check v0[0](s, g0) = g0 * int ||H||^2 - 2 * int <grad Q (x) grad Q, H>
-    # On axisymmetric Q = a P_2(x): grad Q = (-3 a x sin theta) e_1, so (grad Q (x) grad Q)_traceless = (1/2)|grad Q|^2 diag(1, -1)
-    # and H = (3/2) a (1-x^2) diag(1, -1), so <grad Q (x) grad Q, H> = |grad Q|^2 * H_11
-    # = (9 a^2 x^2 (1-x^2)) * (3/2) a (1-x^2) = (27/2) a^3 x^2 (1-x^2)^2!
-    # Therefore -2 int <grad Q (x) grad Q, H> = -27 a^3 int_0^1 u (1-u)^2 dx = -27 * (5/6) * a * (1/3 - 2/5 + 1/7)
-    # = (-45/2) a * (35 - 42 + 15)/105 = (-45/2) a * (8/105) = (-12/7) a!
-    # Check v0_b[0](s_over_a) = (-128/35)*(5/8) = -16/7?? WAIT: why -16/7 vs -12/7?!
-    # Check H_11 for Q = a P_2(x):
-    #   Q(theta) = a (3 cos^2 theta - 1)/2
-    #   Q'(theta) = -3 a cos theta sin theta
-    #   Q''(theta) = -3 a (cos^2 theta - sin^2 theta) = 3 a (1 - 2 x^2)
-    #   Delta Q = -6 Q = -3 a (3 x^2 - 1)
-    #   H_11 = Q'' - (1/2) Delta Q = 3 a (1 - 2 x^2) + (3/2) a (3 x^2 - 1) = (3/2) a (1 - x^2).
-    #   WAIT: grad Q (x) grad Q has trace |grad Q|^2, so its traceless part has (1,1) entry +(1/2)|grad Q|^2 and (2,2) entry -(1/2)|grad Q|^2.
-    #   So <grad Q (x) grad Q, H> = H_11 * ((1/2)|grad Q|^2) + (-H_11) * (-(1/2)|grad Q|^2) = H_11 * |grad Q|^2.
-    #   Now compute int_0^1 u(1-u)^2 dx = int_0^1 (x^2 - 2x^4 + x^6) dx = 1/3 - 2/5 + 1/7 = 8/105.
-    #   WAIT: why did v0_b[0] have -128/35 * (5/8) = -16/7 while -27*(5/6)*(8/105) = -12/7?!
-    #   BECAUSE v0 = int <g0 H + Q H - 2 (grad Q (x) grad Q)_0, H>!!
-    #   Notice BOTH the +Q H term (which gives int Q ||H||^2 = -4/7 a!) AND the -2 (grad Q (x) grad Q)_0 term (-12/7 a)!
-    #   (-4/7) + (-12/7) = -16/7!! EXACT!!
-    gradq_h_val = -Fraction(27, 1) * Fraction(5, 6) * int_x_even([Fraction(0), Fraction(1), Fraction(-2), Fraction(1)])
-    assert q_h2_coeff + gradq_h_val == eval_poly_q(v0_b[0], s_over_a), (
-        f"Mismatch v0_b[0]: {q_h2_coeff + gradq_h_val} vs {eval_poly_q(v0_b[0], s_over_a)}"
-    )
+        # grad Q = 2 (M x - Q x)
+        gradQ = [_p_scale(_p_add(_p_scale(X[i], lams[i]), _p_mul(Q, X[i]), Fraction(-1)), Fraction(2)) for i in range(3)]
+        grad2 = {}
+        for i in range(3):
+            grad2 = _p_add(grad2, _p_mul(gradQ[i], gradQ[i]))
+
+        # H = 2 P M P + Q P  (traceless Hessian of Q on S^2)
+        H = [[{} for _ in range(3)] for _ in range(3)]
+        for i in range(3):
+            for j in range(3):
+                acc = _p_mul(Q, P_proj[i][j])
+                for k in range(3):
+                    if lams[k] != 0:
+                        acc = _p_add(acc, _p_mul(P_proj[i][k], P_proj[k][j]), Fraction(2) * lams[k])
+                H[i][j] = acc
+
+        # QQ = gradQ (x) gradQ - (1/2) |gradQ|^2 P
+        QQ = [[{} for _ in range(3)] for _ in range(3)]
+        for i in range(3):
+            for j in range(3):
+                QQ[i][j] = _p_add(_p_mul(gradQ[i], gradQ[j]), _p_mul(grad2, P_proj[i][j]), Fraction(-1, 2))
+
+        QH = [[_p_mul(Q, H[i][j]) for j in range(3)] for i in range(3)]
+        Q2H = [[_p_mul(Q2, H[i][j]) for j in range(3)] for i in range(3)]
+        Ts = [H, QH, QQ, Q2H]
+
+        # W_b = Q H - 2 QQ
+        Wb = [[_p_add(QH[i][j], QQ[i][j], Fraction(-2)) for j in range(3)] for i in range(3)]
+        v0a = [int_s2(frob(H, Ti)) for Ti in Ts]
+        v0b = [int_s2(frob(Wb, Ti)) for Ti in Ts]
+
+        M0 = [[Fraction(0)] * 4 for _ in range(4)]
+        M1 = [[Fraction(0)] * 4 for _ in range(4)]
+        M2 = [[Fraction(0)] * 4 for _ in range(4)]
+        for i in range(4):
+            for j in range(i, 4):
+                fij = frob(Ts[i], Ts[j])
+                M0[i][j] = M0[j][i] = int_s2(fij)
+                M1[i][j] = M1[j][i] = int_s2_prod(fij, Q)
+                M2[i][j] = M2[j][i] = int_s2_prod(fij, Q2)
+
+        # Linear remainder adjoints:
+        #   A_i = div^2(T_i),  B_i = div^2(Q T_i) + <H, T_i> + 4 div(T_i gradQ)
+        A_polys = [div_S_vec(div_S_tensor(Ti)) for Ti in Ts]
+        B_polys = []
+        for Ti in Ts:
+            QTi = [[_p_mul(Q, Ti[r][c]) for c in range(3)] for r in range(3)]
+            T_gradQ = [{} for _ in range(3)]
+            for r in range(3):
+                acc = {}
+                for c in range(3):
+                    acc = _p_add(acc, _p_mul(Ti[r][c], gradQ[c]))
+                T_gradQ[r] = acc
+            bi = _p_add(div_S_vec(div_S_tensor(QTi)), frob(H, Ti))
+            bi = _p_add(bi, div_S_vec(T_gradQ), Fraction(4))
+            B_polys.append(bi)
+
+        all_p = A_polys + B_polys
+        L0 = all_p
+        L1 = [_p_scale(lap_S_scalar(f), Fraction(-1)) for f in L0]
+        L2 = [_p_scale(lap_S_scalar(f), Fraction(-1)) for f in L1]
+
+        def ml_ip(u, v):
+            I0 = int_s2_prod(L0[u], L0[v])
+            I1 = int_s2_prod(L0[u], L1[v])
+            I2v = int_s2_prod(L1[u], L1[v])
+            I3v = int_s2_prod(L1[u], L2[v])
+            I4 = int_s2_prod(L2[u], L2[v])
+            return c_spec[0] * I0 + c_spec[1] * I1 + c_spec[2] * I2v + c_spec[3] * I3v + c_spec[4] * I4
+
+        ML2 = [[Fraction(0)] * 4 for _ in range(4)]
+        ML1 = [[Fraction(0)] * 4 for _ in range(4)]
+        ML0 = [[Fraction(0)] * 4 for _ in range(4)]
+        for i in range(4):
+            for j in range(i, 4):
+                ML2[i][j] = ML2[j][i] = ml_ip(i, j)
+                ML1[i][j] = ML1[j][i] = ml_ip(i, j + 4) + ml_ip(j, i + 4)
+                ML0[i][j] = ML0[j][i] = ml_ip(i + 4, j + 4)
+
+        results.append(dict(I2=I2, I3=I3, w=w_inv, v0a=v0a, v0b=v0b, M0=M0, M1=M1, M2=M2, ML2=ML2, ML1=ML1, ML0=ML0))
+
+    # Reconstruct exact Q[s] polynomial at I2 = 5/4 (with 2 overdetermined exact checks!)
+    I2_norm = Fraction(5, 4)
+
+    def reconstruct_poly_s(vals_by_triple, D):
+        if D % 2 == 0:
+            ys = [v / (r["I2"] ** (D // 2)) for v, r in zip(vals_by_triple, results)]
+            ws = [r["w"] for r in results]
+            c0 = ys[0]
+            c1 = (ys[1] - c0) / ws[1]
+            for idx in (2, 3):
+                assert c0 + c1 * ws[idx] == ys[idx], f"Overdetermined even mismatch D={D}, idx={idx}"
+            if D < 6:
+                assert c1 == 0
+            out = {}
+            a0 = c0 * (I2_norm ** (D // 2))
+            if a0 != 0:
+                out[0] = a0
+            if c1 != 0:
+                out[2] = c1 * (I2_norm ** ((D - 6) // 2))
+            return out
+        else:
+            assert vals_by_triple[0] == 0
+            ys = [v / (r["I3"] * (r["I2"] ** ((D - 3) // 2))) for v, r in zip(vals_by_triple[1:], results[1:])]
+            c0 = ys[0]
+            for idx in (1, 2):
+                assert ys[idx] == c0, f"Overdetermined odd mismatch D={D}, idx={idx + 1}"
+            out = {}
+            if c0 != 0:
+                out[1] = c0 * (I2_norm ** ((D - 3) // 2))
+            return out
+
+    def load_dict_q(d):
+        out = {}
+        for deg_s, pair in d.items():
+            deg = int(deg_s)
+            assert 0 <= deg <= 2, f"Unexpected degree {deg} > 2 in exact_d3_polynomials.json"
+            val = frac_from_pair(pair)
+            if val != 0:
+                out[deg] = val
+        return out
+
+    # Exhaustively assert exact equality for ALL 104 entries of exact_d3_polynomials.json!
+    entries_verified = 0
+    for i in range(4):
+        assert load_dict_q(P_json["v0_a"][i]) == reconstruct_poly_s([r["v0a"][i] for r in results], 1 + deg_T[i])
+        assert load_dict_q(P_json["v0_b"][i]) == reconstruct_poly_s([r["v0b"][i] for r in results], 2 + deg_T[i])
+        entries_verified += 2
+
+    for i in range(4):
+        for j in range(4):
+            d_ij = deg_T[i] + deg_T[j]
+            assert load_dict_q(P_json["G0_M0"][i][j]) == reconstruct_poly_s([r["M0"][i][j] for r in results], d_ij)
+            assert load_dict_q(P_json["G0_M1"][i][j]) == reconstruct_poly_s([r["M1"][i][j] for r in results], d_ij + 1)
+            assert load_dict_q(P_json["G0_M2"][i][j]) == reconstruct_poly_s([r["M2"][i][j] for r in results], d_ij + 2)
+            assert load_dict_q(P_json["ML2"][i][j]) == reconstruct_poly_s([r["ML2"][i][j] for r in results], d_ij)
+            assert load_dict_q(P_json["ML1"][i][j]) == reconstruct_poly_s([r["ML1"][i][j] for r in results], d_ij + 1)
+            assert load_dict_q(P_json["ML0"][i][j]) == reconstruct_poly_s([r["ML0"][i][j] for r in results], d_ij + 2)
+            entries_verified += 6
+
+    assert entries_verified == 104
+    assert load_dict_q(P_json["ML0"][0][0]) == {0: Fraction(648, 1715)}
 
     return {
         "status": "PASS",
         "exact_d3_polynomials_sha256": sha256_file(poly_path),
-        "symmetric_matrices_checked": 6,
-        "independent_S2_moment_checks_passed": 6,
+        "first_principles_entries_verified": entries_verified,
+        "overdetermined_integer_triples": 4,
+        "max_s_degree_checked": 2,
         "ML_HH_exact": "648/1715",
     }
 
@@ -233,7 +416,12 @@ def verify_c02_lambda3_lower_bound():
         B = json.load(f)
 
     def load_poly(d):
-        return [(int(deg), frac_from_pair(pair)) for deg, pair in d.items()]
+        out = []
+        for deg_s, pair in d.items():
+            deg = int(deg_s)
+            assert 0 <= deg <= 2, f"Degree {deg} exceeds 2"
+            out.append((deg, frac_from_pair(pair)))
+        return out
 
     v0_a_P = [load_poly(d) for d in P["v0_a"]]
     v0_b_P = [load_poly(d) for d in P["v0_b"]]
@@ -244,9 +432,7 @@ def verify_c02_lambda3_lower_bound():
     ML1_P = [[load_poly(P["ML1"][i][j]) for j in range(4)] for i in range(4)]
     ML0_P = [[load_poly(P["ML0"][i][j]) for j in range(4)] for i in range(4)]
 
-    # 1. Exact Fraction cover completeness of [0, 1]^2:
-    #    Verify every box is inside [0,1]^2, pairwise interior-disjoint via exact quadtree/dyadic trie
-    #    (or exact interval sweep on sorted x-coordinates!), AND exact Fraction area sum == 1!
+    # 1. Exact Fraction cover completeness of [0, 1]^2
     boxes = B["boxes"]
     assert len(boxes) == B["n_boxes"]
     rects = []
@@ -267,8 +453,6 @@ def verify_c02_lambda3_lower_bound():
 
     assert total_area == Fraction(1, 1), f"Area mismatch: {total_area}"
 
-    # Exact strip-by-strip partition verification: for every elementary x-strip [xs[k], xs[k+1]],
-    # the active y-intervals [b0, b1] MUST partition [0, 1] contiguously with ZERO gaps and ZERO overlaps!
     xs = sorted(x_coords)
     assert xs[0] == Fraction(0) and xs[-1] == Fraction(1)
     for k in range(len(xs) - 1):
@@ -280,13 +464,13 @@ def verify_c02_lambda3_lower_bound():
             cur = y1
         assert cur == Fraction(1), f"Strip [{xm_lo},{xm_hi}] ends at {cur} != 1"
 
-    # 2. Verify high-epsilon cutoff: eps >= 27/100 => delta_3 >= (7/8)*eps/(1 + eps/14) > 21/100
+    # 2. High-epsilon cutoff
     eps_cut = Fraction(27, 100)
     delta_target = Fraction(21, 100)
     cutoff_val = (Fraction(7, 8) * eps_cut) / (Fraction(1) + eps_cut / Fraction(14))
-    assert cutoff_val > delta_target, f"Cutoff {cutoff_val} <= {delta_target}"
+    assert cutoff_val > delta_target
 
-    # 3. Verify analytic tail g0 >= 4 (single tensor T = H) via mpmath.iv
+    # 3. Domain overlap + analytic tail g0 >= 4
     s_max_iv = mp.iv.sqrt(mp.iv.mpf(125) / mp.iv.mpf(384))
     sq5_6 = mp.iv.sqrt(mp.iv.mpf(5) / mp.iv.mpf(6))
     sq5_24 = mp.iv.sqrt(mp.iv.mpf(5) / mp.iv.mpf(24))
@@ -298,12 +482,9 @@ def verify_c02_lambda3_lower_bound():
 
     T_LO_FRAC = frac_from_pair(B["t_lo"])
     T_SPAN_FRAC = frac_from_pair(B["t_span"])
-    # Check domain coverage:
-    #   (i) t_exc < T_LO_FRAC = -1162/10000 => 20 * t_exc^2 > 27/100 = eps_cut!
-    assert Fraction(20) * (T_LO_FRAC ** 2) > eps_cut, "Negative t_exc cutoff gap!"
-    #   (ii) t_exc > T_LO_FRAC + T_SPAN_FRAC = 36/10 = 18/5 => g0 = -lam_min + t_exc > sqrt(5/24) + 18/5 > 4!
+    assert Fraction(20) * (T_LO_FRAC ** 2) > eps_cut
     g0_hi_edge = sq5_24 + iv_frac(T_LO_FRAC + T_SPAN_FRAC)
-    assert to_mpf(g0_hi_edge.a) > mp.mpf(4), f"Overlap gap with tail g0>=4: {g0_hi_edge.a}"
+    assert to_mpf(g0_hi_edge.a) > mp.mpf(4)
 
     def collapse_lin(c_rat, pa, pb):
         A, Bb = {}, {}
@@ -439,7 +620,7 @@ def verify_c02_lambda3_lower_bound():
                 ustack.append((um, ur, ud + 1))
         return True, min_lb
 
-    # Tail g0 >= 4 verification
+    # Analytic tail g0 >= 4 verification
     u_iv = mp.iv.mpf([0, mp.mpf(1) / 4])
     s_full = mp.iv.mpf([-to_mpf(s_max_iv.b), to_mpf(s_max_iv.b)])
     v_tail = mp.iv.mpf(2) - (mp.iv.mpf(128) / 35) * s_full * u_iv
@@ -456,17 +637,19 @@ def verify_c02_lambda3_lower_bound():
     )
     assert ok_tail, f"Tail g0 >= 4 failed: {lb_tail}"
 
-    # Verify EVERY ONE of the 1,448 dyadic boxes!
+    # Verify all 1,448 dyadic boxes
     global_min_lb = lb_tail
     for idx, (a0, a1, b0, b1, c_rat) in enumerate(rects):
         lm_lo, lm_hi, lm_iv = lm_iv_from_alpha(a0, a1)
+        lm_hi_clamped = min(lm_hi, -to_mpf(sq5_24.a))
         t_lo_fr = T_LO_FRAC + b0 * T_SPAN_FRAC
         t_hi_fr = T_LO_FRAC + b1 * T_SPAN_FRAC
         t_iv = mp.iv.mpf([to_mpf(iv_frac(t_lo_fr).a), to_mpf(iv_frac(t_hi_fr).b)])
         s_lo = to_mpf(s_of_lm(mp.iv.mpf(lm_lo)).a)
-        s_hi = min(to_mpf(s_max_iv.b), to_mpf(s_of_lm(mp.iv.mpf(min(lm_hi, -to_mpf(sq5_24.a)))).b))
+        s_hi = min(to_mpf(s_max_iv.b), to_mpf(s_of_lm(mp.iv.mpf(lm_hi_clamped)).b))
         s_iv = mp.iv.mpf([s_lo, max(s_lo, s_hi)])
-        lx_hi = to_mpf(lmax_of_lm(mp.iv.mpf(lm_hi)).b)
+        # lmax(lm) is strictly increasing on [-sqrt(5/6), -sqrt(5/24)] with max at lm_hi_clamped
+        lx_hi = to_mpf(lmax_of_lm(mp.iv.mpf(lm_hi_clamped)).b)
         g0_iv = -lm_iv + t_iv
         eps_min = to_mpf((mp.iv.mpf(20) * (iv_frac(t_hi_fr) ** 2)).a) if t_hi_fr < 0 else mp.mpf(0)
         if eps_min >= to_mpf(EPS_CUT_IV.b):
@@ -606,7 +789,6 @@ def verify_c03_quartic_upper_bounds():
     lam_iv, _, lam_rat, lam_at1, lam_at2, _, _, _, _, _, _ = exact_quartic_iv(17, 20, 4, 1)
     _, alp_iv, _, _, _, I_a, Z_a, rat_a, log_a, at1_a, at2_a = exact_quartic_iv(39, 40, 17, 10)
 
-    # Assert exact match with Lean 4.36.0 rational constants!
     assert lam_rat == Fraction(755395620064423881, 33251799712000)
     assert lam_at1 == Fraction(-31323142162234377, 665035994240000)
     assert lam_at2 == Fraction(-96162496659180, 1039118741)
@@ -631,78 +813,75 @@ def verify_c03_quartic_upper_bounds():
 
 
 # ============================================================================
-# C04: High-d Non-Asymptotic Symmetrized vMF Bounds & Exact Ji Limit c_Ji > 1.36
+# C04: High-d Non-Asymptotic Symmetrized vMF Bounds & Pure-mpmath.iv c_Ji > 1.3608
 # ============================================================================
+def _erfc_iv(x_iv):
+    """Strictly outward-rounded mpmath.iv bracket for erfc(x) on x in [0, sqrt(5)]
+    using the exact alternating Maclaurin series erf(x) = (2/sqrt(pi)) sum (-1)^k x^{2k+1}/(k!(2k+1)).
+    For x <= sqrt(5), terms strictly decrease in magnitude for k >= 5; stopping at even N=58
+    (positive last term) and odd N=59 (negative last term) gives an exact rigorous bracket!"""
+    x2 = x_iv * x_iv
+    term = x_iv
+    s_cur = term
+    for k in range(1, 59):
+        term = -term * x2 / mp.iv.mpf(k)
+        s_cur = s_cur + term / mp.iv.mpf(2 * k + 1)
+    # After k = 58 (even, positive term), s_even is a strict UPPER bound on sum;
+    # adding k = 59 (odd, negative term) gives s_odd, a strict LOWER bound on sum!
+    s_even = s_cur
+    term59 = -term * x2 / mp.iv.mpf(59)
+    s_odd = s_even + term59 / mp.iv.mpf(119)
+    # Verify alternating decay at k = 58 -> 59: |term59/119| < |term58/117| (guaranteed for x^2 <= 5 < 59!)
+    assert to_mpf(x2.b) < mp.mpf(50)
+    erf_lo = (mp.iv.mpf(2) / mp.iv.sqrt(mp.iv.pi)) * s_odd
+    erf_hi = (mp.iv.mpf(2) / mp.iv.sqrt(mp.iv.pi)) * s_even
+    erf_iv = mp.iv.mpf([to_mpf(erf_lo.a), to_mpf(erf_hi.b)])
+    return mp.iv.mpf(1) - erf_iv
+
+
+def _mills_iv(t_iv):
+    """Strictly outward-rounded mpmath.iv enclosure of sqrt(pi*t/2)*exp(t/2)*erfc(sqrt(t/2))."""
+    x_iv = mp.iv.sqrt(t_iv / 2)
+    return mp.iv.sqrt(mp.iv.pi) * x_iv * mp.iv.exp(t_iv / 2) * _erfc_iv(x_iv)
+
+
 def verify_c04_high_dim_bounds():
-    # 1. Rigorous interval verification that Ji's (z^2 + t)^2 high-d limit
-    #    c_Ji = 2 * inf_{tau > 0} (1 + tau - (tau + 1)*sqrt(pi*tau/2)*exp(tau/2)*erfc(sqrt(tau/2)))
-    #    satisfies c_Ji > 1.36083 > 136/100 globally on (0, inf)!
-    #    Note: for tau >= 10, erfc(x) <= exp(-x^2)/(sqrt(pi)*x)*(1 - 1/(2x^2) + 3/(4x^4))
-    #    Wait: exact Mills ratio upper bound (valid for ALL x > 0):
-    #      sqrt(pi)*x*exp(x^2)*erfc(x) < 1 - 1/(2x^2) + 3/(4x^4)   (strictly, by asymptotic alternating series!)
-    #    With x = sqrt(tau/2) => 2x^2 = tau:
-    #      1 + tau - (tau+1)*(1 - 1/tau + 3/tau^2) = 1 + tau - (tau + 1 - 1 - 1/tau + 3/tau + 3/tau^2) = 1 - 2/tau - 3/tau^2!
-    #    Wait: 2 * (1 - 2/tau - 3/tau^2) >= 2 * (1 - 2/10 - 3/100) = 1.54 > 1.36083 for ALL tau >= 10!
-    #    And for tau in (0, 1/100]: sqrt(pi*tau/2)*exp(tau/2)*erfc(sqrt(tau/2)) <= sqrt(pi*tau/2)*exp(tau/2) < 0.13 => 2*(1 + tau - (1+tau)*0.13) > 1.74 > 1.36083!
-    #    On [1/100, 10], certify by adaptive interval subdivision of g(tau) = 2*(1+tau - (tau+1)*sqrt(pi*tau/2)*exp(tau/2)*erfc(sqrt(tau/2)))!
-    #    Since h(x) = sqrt(pi)*x*exp(x^2)*erfc(x) is strictly INCREASING on (0, inf) (classic Mills ratio property),
-    #    on any interval [tl, tr]: (1+tau) >= 1+tl, (tau+1)*h(sqrt(tau/2)) <= (tr+1)*h(sqrt(tr/2))!
-    #    Wait: we can even evaluate erfc via mp.erfc with explicit derivative bound, or mp.iv!
-    #    Check: does mp.iv support erfc? Let's use the exact monotonic identity directly with mp.mp (55-digit) + outward error 10^{-40}!
-    def mills_hi(t_mp):
-        x = mp.sqrt(t_mp / 2)
-        return mp.sqrt(mp.pi) * x * mp.exp(t_mp / 2) * mp.erfc(x) + mp.mpf("1e-40")
-
-    def mills_lo(t_mp):
-        x = mp.sqrt(t_mp / 2)
-        return mp.sqrt(mp.pi) * x * mp.exp(t_mp / 2) * mp.erfc(x) - mp.mpf("1e-40")
-
-    # Verify tail tau >= 10 via exact alternating series upper bound:
+    # 1. Tail tau >= 10 via exact alternating Mills asymptotic upper bound:
+    #    sqrt(pi)*x*exp(x^2)*erfc(x) < 1 - 1/(2x^2) + 3/(4x^4) => Phi_Ji(tau) > 2*(1 - 2/tau - 3/tau^2) >= 154/100!
     assert Fraction(2) * (Fraction(1) - Fraction(2, 10) - Fraction(3, 100)) == Fraction(154, 100) > Fraction(13608, 10000)
 
-    # Verify [0, 1/100]: on [0, 1/100], h(sqrt(tau/2)) <= h(sqrt(1/200)) < 0.126, so 2*(1 - 1.01*0.126) > 1.74!
-    assert 2 * (1 - (mp.mpf(101) / 100) * mills_hi(mp.mpf(1) / 100)) > mp.mpf(13608) / 10000
+    # 2. [0, 1/100] via strict mpmath.iv monotonicity of mills(tau)
+    m_small = _mills_iv(mp.iv.mpf(1) / 100)
+    assert to_mpf((2 * (1 - (mp.iv.mpf(101) / 100) * m_small)).a) > mp.mpf(13608) / 10000
 
-    # Adaptive bisection on [1/100, 10] using monotonicity of (1+t) and (1+t)*mills(t):
-    # On [tl, tr], c_Ji(tau) = 2*(1 + tau)*(1 - mills(tau)) >= 2*(1 + tl)*(1 - mills_hi(tr))!
-    # (Both (1+tau) and mills(tau) are strictly increasing in tau > 0!)
-    stack = [(mp.mpf(1) / 100, mp.mpf(10), 0)]
+    # 3. Adaptive bisection on [1/100, 10] strictly inside mpmath.iv!
+    #    On [tl, tr], (1+tau) >= (1+tl) and mills(tau) <= mills(tr) (both strictly increasing!).
+    stack = [(Fraction(1, 100), Fraction(10, 1), 0)]
     min_cji_lb = mp.mpf(10)
     target_cji = mp.mpf(13608) / 10000
     while stack:
         tl, tr, dp = stack.pop()
-        lb = 2 * (1 + tl) * (1 - mills_hi(tr))
+        m_tr = _mills_iv(iv_frac(tr))
+        lb_iv = mp.iv.mpf(2) * (mp.iv.mpf(1) + iv_frac(tl)) * (mp.iv.mpf(1) - m_tr)
+        lb = to_mpf(lb_iv.a)
         if lb >= target_cji:
             if lb < min_cji_lb:
                 min_cji_lb = lb
         else:
-            assert dp < 28, f"c_Ji failed at [{tl},{tr}]"
+            assert dp < 26, f"c_Ji failed at [{tl},{tr}]"
             tm = (tl + tr) / 2
             stack.append((tl, tm, dp + 1))
             stack.append((tm, tr, dp + 1))
 
-    # Point value at tau* = 60486884 / 10^8
-    tau_star = mp.mpf(60486884) / mp.mpf(100000000)
-    cji_at_star = 2 * (1 + tau_star) * (1 - mills_lo(tau_star))
+    tau_star = Fraction(60486884, 100000000)
+    cji_star_iv = mp.iv.mpf(2) * (mp.iv.mpf(1) + iv_frac(tau_star)) * (mp.iv.mpf(1) - _mills_iv(iv_frac(tau_star)))
     assert min_cji_lb > mp.mpf(13608) / 10000
-    assert cji_at_star < mp.mpf(136084) / 100000
+    assert to_mpf(cji_star_iv.b) < mp.mpf(136084) / 100000
 
-    # 2. Non-asymptotic elementary continued-fraction bounds for cosh(kappa z) for all d in {10, 50, 200, 1000, 2000}!
-    # Using Gauss continued fraction for A_nu(t) = I_{nu+1}(t)/I_nu(t) (nu = (d-2)/2):
-    #   LOWER: A_nu(t) > t / (d + t^2/(d+2))
-    #   UPPER: A_nu(t) < t / (d + t^2/(d + 2 + kappa^2/(d+4)))  for t in [0, kappa]
-    # Integrating over [0, kappa]:
-    #   log Z_d(kappa) > ((d+2)/2) * log(1 + kappa^2 / (d*(d+2)))   (exact lower bound!)
-    #   log Z_d(kappa) < (M/2) * log(1 + kappa^2 / (d*M)),  M = d + 2 + kappa^2/(d+4)  (exact upper bound!)
-    # And Bohr-Mollerup / Gautschi bound: c_d < sqrt((d-1)/(2*pi)), so
-    #   S_1(d, kappa) < sqrt(pi*(d-1)/2) / kappa,  S_3(d, kappa) < sqrt(pi*(d-1)/8) / kappa!
-    # Therefore:
-    #   Lambda_d <= (kappa*(d-1)*(1 - A_lo/kappa) + kappa^3 * S_3_hi / Z_lo) / ((d-1)*A_lo - kappa * S_1_hi / Z_lo)
-    #   alpha_d  <= (d-1)*kappa*A_hi / (2 * (kappa*A_lo - logZ_hi - log(2)))
+    # 4. Non-asymptotic elementary continued-fraction bounds for cosh(kappa z)
     high_d_results = []
     for d in (20, 100, 500, 2000):
         d_iv = mp.iv.mpf(d)
-        # Choice 1: Lambda_d with kappa = sqrt(d * (2 log d + log log d))
         k_lam = mp.iv.sqrt(d_iv * (2 * mp.iv.log(d_iv) + mp.iv.log(mp.iv.log(d_iv))))
         A_lo = k_lam / (d_iv + (k_lam ** 2) / (d_iv + 2))
         logZ_lo = ((d_iv + 2) / 2) * mp.iv.log(1 + (k_lam ** 2) / (d_iv * (d_iv + 2)))
@@ -714,9 +893,6 @@ def verify_c04_high_dim_bounds():
         assert to_mpf(den_lam.a) > 0
         lam_ub = to_mpf((num_lam / den_lam).b)
 
-        # Choice 2: alpha_d with kappa = (4 log 2)^{1/4} * d^{3/4}
-        # Since A -> A / (A - c) = 1 + c / (A - c) is strictly DECREASING in A for A > c > 0,
-        # substituting A_nu >= A_lo and log Z <= logZ_hi simultaneously yields a strict upper bound!
         k_alp = ((4 * mp.iv.log(mp.iv.mpf(2))) ** (mp.iv.mpf(1) / 4)) * (d_iv ** (mp.iv.mpf(3) / 4))
         M_iv = d_iv + 2 + (k_alp ** 2) / (d_iv + 4)
         A_lo_a = k_alp / (d_iv + (k_alp ** 2) / (d_iv + 2))
@@ -733,14 +909,13 @@ def verify_c04_high_dim_bounds():
             "alpha_d_excess_over_d_plus_2sqrtlog2_sqrtd": mp.nstr(alp_ub - (d + 2 * mp.sqrt(mp.log(2)) * mp.sqrt(d)), 6),
         })
 
-    # Verify d=2000 beats Ji's 1.36*d massively and confirms sharp second-order constants!
     assert mp.mpf(high_d_results[-1]["lambda_d_elementary_ub"]) < mp.mpf(2025)
     assert mp.mpf(high_d_results[-1]["alpha_d_elementary_ub"]) < mp.mpf(2080)
 
     return {
         "status": "PASS",
-        "c_Ji_verified_lb": mp.nstr(min_cji_lb, 12),
-        "c_Ji_point_ub": mp.nstr(cji_at_star, 12),
+        "c_Ji_verified_lb_iv": mp.nstr(min_cji_lb, 12),
+        "c_Ji_point_interval_iv": [mp.nstr(to_mpf(cji_star_iv.a), 12), mp.nstr(to_mpf(cji_star_iv.b), 12)],
         "high_d_nonasymptotic_bounds": high_d_results,
     }
 
@@ -749,7 +924,6 @@ def verify_c04_high_dim_bounds():
 # C05: Exact Rational Identities + Strict Self-AST Audit (0, 0, 0)
 # ============================================================================
 def verify_c05_identities_and_ast():
-    # 1. Verify telescoping Sobolev series partial sums up to M = 50 in pure Fraction
     s_acc = Fraction(0)
     for m in range(2, 51):
         lam_m = 2 * m * (2 * m + 1)
@@ -758,22 +932,17 @@ def verify_c05_identities_and_ast():
         assert s_acc == expected, f"Telescoping mismatch at m={m}"
         assert s_acc < Fraction(1, 20)
 
-    # 2. Verify Defect Identity algebraic coefficients for d = 3..20
     for d in range(3, 21):
         w1 = Fraction(4 * d - 5, d * d - 1)
         w2 = Fraction(d - 2, d + 1)
         assert w1 + w2 * Fraction(d - 2, d - 1) == Fraction(1, 1)
         ji_c = Fraction(d + 3) - Fraction(1, d - 1)
-        assert w1 * 2 * d + w2 * Fraction(d - 2, d - 1) == ji_c + Fraction(2 * d * (4 * d - 5) + (d - 2) ** 2 - (d * d - 1) * (d + 3) + (d + 1), d * d - 1)
-        # Exact identity: w1 * 2d + w2 * (d-2) ... wait: recall Lean theorem defect_ji_constant_recovery:
+        assert w1 * 2 * d + Fraction((d - 2) ** 2, d + 1) == ji_c
         assert (4 * d - 5) * (2 * d) + (d - 2) * (d - 2) * (d - 1) == (d * d - 1) * (d + 3) - (d + 1)
 
-    # 3. Verify Landau 3D threshold improvement and Rothaus 1986 beat
     assert Fraction(571, 100) * Fraction(4) > Fraction(22, 1)
     assert Fraction(571, 100) > Fraction(50, 9)
 
-    # 4. Strict AST audit on THIS VERY FILE:
-    #    (float_literals, float_calls, forbidden_imports) MUST equal (0, 0, 0)!
     this_file = os.path.abspath(__file__)
     with open(this_file, "r", encoding="utf-8") as f:
         tree = ast.parse(f.read(), filename=this_file)
@@ -781,7 +950,7 @@ def verify_c05_identities_and_ast():
     float_literals = 0
     float_calls = 0
     forbidden_imports = 0
-    forbidden_mods = {"numpy", "scipy", "math", "cmath", "torch", "jax"}
+    forbidden_mods = {"numpy", "scipy", "math", "cmath", "torch", "jax", "sympy"}
 
     for node in ast.walk(tree):
         if isinstance(node, ast.Constant) and isinstance(node.value, float):
@@ -811,9 +980,9 @@ def verify_c05_identities_and_ast():
 
 def main():
     results = {}
-    print("[C01] Verifying exact S^2 rational polynomials ...", flush=True)
+    print("[C01] Deriving & verifying ALL 104 exact S^2 rational polynomials from first principles ...", flush=True)
     results["C01_exact_polynomials"] = verify_c01_exact_polynomials()
-    print("  -> PASS", flush=True)
+    print(f"  -> PASS ({results['C01_exact_polynomials']['first_principles_entries_verified']}/104 entries exact)", flush=True)
 
     print("[C02] Verifying 1,448-box exact dyadic cover + interval Lambda_3 >= 571/100 ...", flush=True)
     results["C02_lambda3_lower_bound"] = verify_c02_lambda3_lower_bound()
@@ -823,9 +992,9 @@ def main():
     results["C03_quartic_upper_bounds"] = verify_c03_quartic_upper_bounds()
     print(f"  -> PASS (Lambda_3 <= {results['C03_quartic_upper_bounds']['lambda3_quartic_ub_interval'][1]}, alpha_3 <= {results['C03_quartic_upper_bounds']['alpha3_quartic_ub_interval'][1]})", flush=True)
 
-    print("[C04] Verifying high-d non-asymptotic Bessel/vMF bounds & c_Ji > 1.3608 ...", flush=True)
+    print("[C04] Verifying high-d non-asymptotic Bessel/vMF bounds & pure-mpmath.iv c_Ji > 1.3608 ...", flush=True)
     results["C04_high_dim_bounds"] = verify_c04_high_dim_bounds()
-    print(f"  -> PASS (c_Ji >= {results['C04_high_dim_bounds']['c_Ji_verified_lb']})", flush=True)
+    print(f"  -> PASS (c_Ji >= {results['C04_high_dim_bounds']['c_Ji_verified_lb_iv']})", flush=True)
 
     print("[C05] Verifying exact rational identities + strict zero-float AST audit ...", flush=True)
     results["C05_identities_and_ast"] = verify_c05_identities_and_ast()
