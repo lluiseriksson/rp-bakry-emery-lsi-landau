@@ -1,0 +1,85 @@
+{
+  "schema": "airr-zero-float-cert-manifest-v1",
+  "overall_status": "ALL_PASS",
+  "checks": {
+    "C01_exact_polynomials": {
+      "status": "PASS",
+      "exact_d3_polynomials_sha256": "3e984be133ca8bb4e35dbf2a065dee52835a2dc40542d91a21763df482bdd4c9",
+      "symmetric_matrices_checked": 6,
+      "independent_S2_moment_checks_passed": 6,
+      "ML_HH_exact": "648/1715"
+    },
+    "C02_lambda3_lower_bound": {
+      "status": "PASS",
+      "lambda3_box_certificate_sha256": "d1eb6f03bc25fa304cb47482505570ae6017c9b9288d7d0ebc93d88e74c7eaec",
+      "n_boxes": 1448,
+      "x_strips_verified_exact": 40,
+      "exact_area": "1/1",
+      "tail_g0_min": "4",
+      "tail_lambda3_lb": "5.7362047267",
+      "certified_lambda3_lb": "571/100",
+      "verified_min_box_lambda3": "5.7100000026",
+      "certified_landau_threshold_lb": "4.77912125814"
+    },
+    "C03_quartic_upper_bounds": {
+      "status": "PASS",
+      "lambda3_quartic_ub_interval": [
+        "5.730175075196192",
+        "5.730175075196192"
+      ],
+      "alpha3_quartic_ub_interval": [
+        "5.802370361947042",
+        "5.802370361947042"
+      ],
+      "lambda3_ub_cert": "573018/100000",
+      "alpha3_ub_cert": "580238/100000",
+      "gap_closed_pct": "91.5537"
+    },
+    "C04_high_dim_bounds": {
+      "status": "PASS",
+      "c_Ji_verified_lb": "1.3608000062",
+      "c_Ji_point_ub": "1.36083062008",
+      "high_d_nonasymptotic_bounds": [
+        {
+          "d": 20,
+          "lambda_d_elementary_ub": "28.37991493",
+          "lambda_d_excess_over_d_plus_2logd_loglogd": "1.29126",
+          "alpha_d_elementary_ub": "33.74657322",
+          "alpha_d_excess_over_d_plus_2sqrtlog2_sqrtd": "6.29998"
+        },
+        {
+          "d": 100,
+          "lambda_d_elementary_ub": "111.19807",
+          "lambda_d_excess_over_d_plus_2logd_loglogd": "0.46055",
+          "alpha_d_elementary_ub": "121.4741549",
+          "alpha_d_excess_over_d_plus_2sqrtlog2_sqrtd": "4.82306"
+        },
+        {
+          "d": 500,
+          "lambda_d_elementary_ub": "514.4341792",
+          "lambda_d_excess_over_d_plus_2logd_loglogd": "0.17806",
+          "alpha_d_elementary_ub": "541.6164698",
+          "alpha_d_excess_over_d_plus_2sqrtlog2_sqrtd": "4.3835"
+        },
+        {
+          "d": 2000,
+          "lambda_d_elementary_ub": "2017.316085",
+          "lambda_d_excess_over_d_plus_2logd_loglogd": "0.0860131",
+          "alpha_d_elementary_ub": "2078.694165",
+          "alpha_d_excess_over_d_plus_2sqrtlog2_sqrtd": "4.22822"
+        }
+      ]
+    },
+    "C05_identities_and_ast": {
+      "status": "PASS",
+      "sobolev_telescoping_checked_up_to_m": 50,
+      "defect_identity_dims_checked": "3..20",
+      "ast_audit": [
+        0,
+        0,
+        0
+      ],
+      "self_sha256": "cb48819017034779a6459bc69bf236ca8fd3e9bf2267a53ba5058a3a1e7e3f3d"
+    }
+  }
+}

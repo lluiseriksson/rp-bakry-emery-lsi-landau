@@ -1,0 +1,45 @@
+name: Certificate & Lean 4.36.0 Verification CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  verify-certificates-and-lean:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Python verification dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install mpmath numpy scipy pytest
+
+      - name: Install Lean 4.36.0 via elan
+        run: |
+          curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh -s -- -y --default-toolchain leanprover/lean4:v4.36.0
+          echo "$HOME/.elan/bin" >> $GITHUB_PATH
+
+      - name: Compile Pure-Init Lean 4.36.0 & Audit Axioms (0 sorryAx, 0 Classical.choice)
+        working-directory: lean
+        run: |
+          lean --version
+          lean -DwarningAsError=true -o RPBakryEmery.olean RPBakryEmery.lean
+          LEAN_PATH=. lean -DwarningAsError=true AuditAxioms.lean | tee axioms.log
+          ! grep -E "sorryAx|Classical\.choice|ofReduceBool|trustCompiler" axioms.log
+
+      - name: Run Strict Zero-Float Verifier (C01-C05, AST_AUDIT = (0, 0, 0))
+        run: |
+          python scripts/verify_zero_float.py
+
+      - name: Run Full Pytest Suite (-W error)
+        run: |
+          pytest -v -W error
